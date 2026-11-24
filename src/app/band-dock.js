@@ -436,8 +436,9 @@ export function createBandDockController(deps) {
     };
     selector.addEventListener("pointerup", finishDrag);
     selector.addEventListener("pointercancel", (event) => finishDrag(event, false));
-    selector.addEventListener("keydown", (event) => {
-      if (editing) return;
+    const selectWithKeyboard = (event) => {
+      if (editing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (event.target?.closest?.("input, textarea, select, [contenteditable]:not([contenteditable='false'])")) return;
       const ds = getActive?.() || null;
       if (!ds || isThreeBandColorMode(ds) || !entries.length) return;
       const current = entryForBand(activeBand(ds)) || entries[0];
@@ -448,11 +449,20 @@ export function createBandDockController(deps) {
       else if (event.key === "End") order = entries.length - 1;
       else return;
       event.preventDefault();
+      event.stopPropagation();
       const next = entries[Math.min(entries.length - 1, Math.max(0, order))];
       hoverBand = next.band;
       hoverFraction = next.fraction;
-      onSelectBand?.(ds, next.band);
+      if (next.band !== current.band) onSelectBand?.(ds, next.band);
+    };
+    selector.addEventListener("keydown", (event) => {
+      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") selectWithKeyboard(event);
     });
+    if (typeof window !== "undefined") {
+      window.addEventListener("keydown", (event) => {
+        if (event.key === "ArrowLeft" || event.key === "ArrowRight") selectWithKeyboard(event);
+      }, { capture: true });
+    }
   }
 
   els?.bandColorMode?.addEventListener("click", (event) => {

@@ -1,5 +1,51 @@
 import { expect, test } from "@playwright/test";
 
+test("Left/Right select bands across the viewer while preserving text editing", async ({ page }) => {
+  await page.goto("/");
+  await page.keyboard.press("ArrowRight"); // No dataset yet.
+  await page.locator("#filePicker").setInputFiles([
+    { name: "keys.hdr", mimeType: "text/plain", buffer: Buffer.from("ENVI\nsamples = 10\nlines = 10\nbands = 3\ndata type = 4\ninterleave = bsq\nbyte order = 0\nwavelength = {1500, 1000, 500}\n") },
+    { name: "keys.raw", mimeType: "application/octet-stream", buffer: Buffer.alloc(10 * 10 * 3 * 4) }
+  ]);
+  const selector = page.locator("#bandSelector");
+  await expect(selector).toHaveAttribute("aria-valuenow", "2");
+  await page.locator("#bandColorMode").focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(selector).toHaveAttribute("aria-valuenow", "1");
+  await page.keyboard.press("ArrowLeft");
+  await expect(selector).toHaveAttribute("aria-valuenow", "0");
+  await page.keyboard.press("ArrowLeft");
+  await expect(selector).toHaveAttribute("aria-valuenow", "0");
+  await selector.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(selector).toHaveAttribute("aria-valuenow", "1"); // Only one step when focused.
+  await page.mouse.click(400, 300);
+  await page.keyboard.down("ArrowRight");
+  await page.keyboard.down("ArrowRight"); // Holding the key repeats to the boundary.
+  await page.keyboard.up("ArrowRight");
+  await expect(selector).toHaveAttribute("aria-valuenow", "2");
+  await page.keyboard.press("Control+ArrowLeft");
+  await expect(selector).toHaveAttribute("aria-valuenow", "2");
+
+  await selector.dblclick();
+  const input = page.locator("#bandDockInput");
+  await expect(input).toBeVisible();
+  const editingBand = await selector.getAttribute("aria-valuenow");
+  await input.fill("1234");
+  await input.press("ArrowLeft");
+  expect(await input.evaluate(el => el.selectionStart)).toBe(3);
+  await expect(selector).toHaveAttribute("aria-valuenow", editingBand);
+  await input.press("Escape");
+
+  await page.locator("#bandColorMode").click();
+  await expect(selector).toHaveAttribute("aria-disabled", "true");
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.locator("#bandColorMode")).toHaveText("RGB");
+  await page.locator("#bandColorMode").click();
+  await page.locator("#bandColorMode").click();
+  await expect(selector).toHaveAttribute("aria-valuenow", editingBand);
+});
+
 test("composites collapse to a label and mode button, then grayscale restores band selection", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1200, height: 800 });
   await page.addInitScript(() => {
